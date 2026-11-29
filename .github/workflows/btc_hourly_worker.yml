@@ -2,13 +2,15 @@ name: BTC AI Engine Hourly Worker
 
 on:
   schedule:
-    # Jalan tiap jam menit ke-1 UTC (tepat setelah candle 1H BTCUSDT tutup)
-    - cron: "1 * * * *"
+    # Menit :07 & :37 UTC (menghindari antrean puncak :00/:01 GitHub Actions agar tidak di-drop;
+    # aman jalan 2x/jam karena webhook CryptoSpotter idempoten per candle 1H)
+    - cron: "7,37 * * * *"
   workflow_dispatch:
 
 jobs:
   infer-and-push:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Checkout btc-ai-engine
         uses: actions/checkout@v4
