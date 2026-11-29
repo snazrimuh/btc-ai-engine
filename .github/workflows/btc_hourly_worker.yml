@@ -1,0 +1,37 @@
+name: BTC AI Engine Hourly Worker
+
+on:
+  schedule:
+    # Jalan tiap jam menit ke-1 UTC (tepat setelah candle 1H BTCUSDT tutup)
+    - cron: "1 * * * *"
+  workflow_dispatch:
+
+jobs:
+  infer-and-push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout btc-ai-engine
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install live inference dependencies
+        run: pip install -r requirements-live.txt
+
+      - name: Run Live Inference & Push to CryptoSpotter
+        env:
+          CRYPTOSPOTTER_WEBHOOK_URL: ${{ secrets.CRYPTOSPOTTER_WEBHOOK_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: python live_worker.py
+
+      - name: Upload Hourly Audit Log Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: btc-ai-audit-log
+          path: logs/btc_ai_inference_audit.jsonl
+          retention-days: 90

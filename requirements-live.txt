@@ -1,0 +1,5 @@
+lightgbm>=4.5.0
+catboost>=1.2.7
+numpy>=2.0.0
+pandas>=2.2.0
+requests>=2.32.0
