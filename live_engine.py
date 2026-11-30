@@ -620,7 +620,15 @@ class BtcAiV2Predictor:
         elif p_win_sig < high_cut:
             mult, tier_lbl = float(self.cfg.get("conf_mid_mult", 1.00)), "1.00x"
         else:
-            mult, tier_lbl = float(self.cfg.get("conf_high_mult", 1.45)), "1.45x"
+            mult, tier_lbl = float(self.cfg.get("conf_high_mult", 1.45)), "1.65x"
+
+        if self.cfg.get("rr_boost_enabled", False):
+            if pred_rr >= 0.85:
+                mult *= 1.15
+                tier_lbl += "+RR+"
+            elif pred_rr < 0.55:
+                mult *= 0.85
+                tier_lbl += "+RR-"
 
         risk_pct = float(self.cfg["risk_per_trade"]) * mult
         pos_size = float(min(risk_pct / (sl_pct + 1e-12), float(self.cfg["max_leverage"])))

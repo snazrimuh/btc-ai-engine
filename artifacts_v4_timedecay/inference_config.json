@@ -30,13 +30,14 @@
     0.065
   ],
   "horizon_bars": 36,
-  "risk_per_trade": 0.02,
+  "risk_per_trade": 0.025,
   "sizing_mode": "confidence_scaled",
   "conf_low_cut": 0.74,
   "conf_high_cut": 0.77,
   "conf_low_mult": 0.75,
   "conf_mid_mult": 1.0,
-  "conf_high_mult": 1.45,
+  "conf_high_mult": 1.65,
+  "rr_boost_enabled": true,
   "max_leverage": 1.0,
   "halving_dates_utc": [
     "2016-07-09",
@@ -81,5 +82,5 @@
     "mae_long": "lgbm_q_mae_long.txt",
     "mae_short": "lgbm_q_mae_short.txt"
   },
-  "trained_at_utc": "2026-11-30T11:49:54.542744+00:00"
+  "trained_at_utc": "2026-11-30T13:48:48.067831+00:00"
 }
