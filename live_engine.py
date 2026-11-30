@@ -443,9 +443,9 @@ def build_features(df_in: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
 
 
 class BtcAiV2Predictor:
-    """Loads artifacts_v2 models once and evaluates live closed 1H bar."""
+    """Loads artifacts_v2 or artifacts_v3_dynamic models once and evaluates live closed 1H bar."""
 
-    def __init__(self, artifact_dir: str | Path = "artifacts_v2"):
+    def __init__(self, artifact_dir: str | Path = "artifacts_v3_dynamic"):
         self.art_dir = Path(artifact_dir)
         self.cfg = json.loads((self.art_dir / "inference_config.json").read_text(encoding="utf-8"))
         manifest = json.loads((self.art_dir / "feature_manifest.json").read_text(encoding="utf-8"))
@@ -459,6 +459,29 @@ class BtcAiV2Predictor:
         self.cb_long.load_model(str(self.art_dir / self.cfg["cb_models"]["long"]))
         self.cb_short = CatBoostClassifier()
         self.cb_short.load_model(str(self.art_dir / self.cfg["cb_models"]["short"]))
+
+        self.use_dynamic_tpsl = bool(self.cfg.get("use_dynamic_tpsl", False))
+        self.q_models: dict[str, list[lgb.Booster]] = {}
+        if self.use_dynamic_tpsl:
+            q_seeds = self.cfg.get("q_seeds")
+            if q_seeds:
+                for k_q in ["mfe_long", "mfe_short", "mae_long", "mae_short"]:
+                    self.q_models[k_q] = [
+                        lgb.Booster(model_file=str(self.art_dir / f"lgbm_q_{k_q}_s{sd}.txt"))
+                        for sd in q_seeds
+                    ]
+            else:
+                q_map = self.cfg.get(
+                    "q_models",
+                    {
+                        "mfe_long": "lgbm_q_mfe_long.txt",
+                        "mfe_short": "lgbm_q_mfe_short.txt",
+                        "mae_long": "lgbm_q_mae_long.txt",
+                        "mae_short": "lgbm_q_mae_short.txt",
+                    },
+                )
+                for k_q, fname in q_map.items():
+                    self.q_models[k_q] = [lgb.Booster(model_file=str(self.art_dir / fname))]
 
     def run_live_inference(self) -> dict[str, Any]:
         now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
@@ -554,11 +577,41 @@ class BtcAiV2Predictor:
         elif max(p_long_eff, p_short_eff) >= th_bar and margin < min_margin:
             reason = "FILTERED_LOW_MARGIN"
 
-        # Barriers & Confidence-Scaled Sizing (Combo A1)
+        # Barriers & Confidence-Scaled Sizing (v3 Dynamic Quantile MFE/MAE or v2 Fixed ATR)
         close_price = float(latest["close"])
-        sigma = float(latest["atr_14_raw"]) / (close_price + 1e-12)
-        tp_pct = float(np.clip(self.cfg["tp_atr_mult"] * sigma, self.cfg["tp_clamp"][0], self.cfg["tp_clamp"][1]))
-        sl_pct = float(np.clip(self.cfg["sl_atr_mult"] * sigma, self.cfg["sl_clamp"][0], self.cfg["sl_clamp"][1]))
+        sigma = max(float(latest["atr_14_raw"]) / (close_price + 1e-12), 1e-6)
+
+        if self.use_dynamic_tpsl and self.q_models:
+            tp_min, tp_max = self.cfg["dyn_tp_clamp"]
+            sl_min, sl_max = self.cfg["dyn_sl_clamp"]
+            sl_buf = float(self.cfg.get("sl_buffer_atr", 0.15))
+            sl_flr = float(self.cfg.get("sl_floor_atr", 1.80))
+
+            q_mfe_l = float(np.mean([m.predict(X_row)[0] for m in self.q_models["mfe_long"]]))
+            q_mfe_s = float(np.mean([m.predict(X_row)[0] for m in self.q_models["mfe_short"]]))
+            q_mae_l = float(np.mean([m.predict(X_row)[0] for m in self.q_models["mae_long"]]))
+            q_mae_s = float(np.mean([m.predict(X_row)[0] for m in self.q_models["mae_short"]]))
+
+            dyn_tp_l = float(np.clip(q_mfe_l * sigma, tp_min, tp_max))
+            dyn_sl_l = float(np.clip(max(q_mae_l + sl_buf, sl_flr) * sigma, sl_min, sl_max))
+            dyn_tp_s = float(np.clip(q_mfe_s * sigma, tp_min, tp_max))
+            dyn_sl_s = float(np.clip(max(q_mae_s + sl_buf, sl_flr) * sigma, sl_min, sl_max))
+
+            if decision == "SHORT" or (decision == "NO_SIGNAL" and p_short_eff > p_long_eff):
+                tp_pct, sl_pct = dyn_tp_s, dyn_sl_s
+            else:
+                tp_pct, sl_pct = dyn_tp_l, dyn_sl_l
+
+            pred_rr = tp_pct / (sl_pct + 1e-12)
+            min_rr = float(self.cfg.get("min_dynamic_rr", 0.40))
+            if decision in ("LONG", "SHORT") and pred_rr < min_rr:
+                decision = "NO_SIGNAL"
+                reason = "FILTERED_LOW_DYNAMIC_RR"
+        else:
+            dyn_tp_l = dyn_sl_l = dyn_tp_s = dyn_sl_s = None
+            tp_pct = float(np.clip(self.cfg["tp_atr_mult"] * sigma, self.cfg["tp_clamp"][0], self.cfg["tp_clamp"][1]))
+            sl_pct = float(np.clip(self.cfg["sl_atr_mult"] * sigma, self.cfg["sl_clamp"][0], self.cfg["sl_clamp"][1]))
+            pred_rr = tp_pct / (sl_pct + 1e-12)
 
         low_cut = float(self.cfg.get("conf_low_cut", 0.74))
         high_cut = float(self.cfg.get("conf_high_cut", 0.77))
@@ -580,6 +633,15 @@ class BtcAiV2Predictor:
         else:
             tp_price = entry_price * (1.0 + tp_pct)
             sl_price = entry_price * (1.0 - sl_pct)
+
+        be_trig = self.cfg.get("be_trigger_tp_frac")
+        be_lock = self.cfg.get("be_lock_tp_frac", 0.20)
+        if be_trig is not None:
+            be_dir = -1.0 if decision == "SHORT" else 1.0
+            be_trigger_price = entry_price * (1.0 + be_dir * float(be_trig) * tp_pct)
+            be_lock_price = entry_price * (1.0 + be_dir * float(be_lock) * tp_pct)
+        else:
+            be_trigger_price = be_lock_price = None
 
         # Recent 48 closed 1H bars for idxspotter open-trade evaluator (avoids Vercel calling Binance US IP!)
         recent_tail = df_1h.tail(48)
@@ -645,6 +707,14 @@ class BtcAiV2Predictor:
                 "daysSinceHalving": round(dsh, 1),
                 "postHalvingBull": bool(post_halv_bull),
                 "postPeakBear": bool(post_peak_bear),
+                "dynamicTpsl": self.use_dynamic_tpsl,
+                "predRr": round(pred_rr, 3),
+                **({"beTriggerTpFrac": float(be_trig), "beLockTpFrac": float(be_lock),
+                    "beTriggerPrice": round(be_trigger_price, 2), "beLockPrice": round(be_lock_price, 2)}
+                   if be_trigger_price is not None else {}),
+                **({"predTpLongPct": round(dyn_tp_l, 5), "predSlLongPct": round(dyn_sl_l, 5),
+                    "predTpShortPct": round(dyn_tp_s, 5), "predSlShortPct": round(dyn_sl_s, 5)}
+                   if dyn_tp_l is not None else {}),
             },
             "recentBars1h": recent_bars_1h,
         }

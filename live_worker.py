@@ -125,10 +125,10 @@ def main() -> int:
     root = Path(__file__).resolve().parent
     _load_dotenv(root / ".env")
 
-    parser = argparse.ArgumentParser(description="BTC AI Engine v2 Live Hourly Worker")
+    parser = argparse.ArgumentParser(description="BTC AI Engine v3 Live Hourly Worker")
     parser.add_argument("--dry-run", action="store_true", help="Run inference & print output without pushing webhook")
     parser.add_argument("--loop", action="store_true", help="Keep running at every closed 1H candle boundary (+8s UTC)")
-    parser.add_argument("--artifacts", default=str(root / "artifacts_v2"), help="Path to artifacts_v2 directory")
+    parser.add_argument("--artifacts", default=str(root / "artifacts_v3_dynamic"), help="Path to artifacts directory")
     args = parser.parse_args()
 
     predictor = BtcAiV2Predictor(args.artifacts)
