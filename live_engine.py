@@ -643,6 +643,16 @@ class BtcAiV2Predictor:
         else:
             be_trigger_price = be_lock_price = None
 
+        td_bar = self.cfg.get("td_trigger_bars")
+        td_min_tp = self.cfg.get("td_min_tp_frac", 0.40)
+        td_lock = self.cfg.get("td_lock_tp_frac", 0.15)
+        if td_bar is not None:
+            td_dir = -1.0 if decision == "SHORT" else 1.0
+            td_min_trigger_price = entry_price * (1.0 + td_dir * float(td_min_tp) * tp_pct)
+            td_lock_price = entry_price * (1.0 + td_dir * float(td_lock) * tp_pct)
+        else:
+            td_min_trigger_price = td_lock_price = None
+
         # Recent 48 closed 1H bars for idxspotter open-trade evaluator (avoids Vercel calling Binance US IP!)
         recent_tail = df_1h.tail(48)
         recent_bars_1h = [
@@ -712,6 +722,9 @@ class BtcAiV2Predictor:
                 **({"beTriggerTpFrac": float(be_trig), "beLockTpFrac": float(be_lock),
                     "beTriggerPrice": round(be_trigger_price, 2), "beLockPrice": round(be_lock_price, 2)}
                    if be_trigger_price is not None else {}),
+                **({"tdTriggerBars": int(td_bar), "tdMinTpFrac": float(td_min_tp), "tdLockTpFrac": float(td_lock),
+                    "tdMinTriggerPrice": round(td_min_trigger_price, 2), "tdLockPrice": round(td_lock_price, 2)}
+                   if td_min_trigger_price is not None else {}),
                 **({"predTpLongPct": round(dyn_tp_l, 5), "predSlLongPct": round(dyn_sl_l, 5),
                     "predTpShortPct": round(dyn_tp_s, 5), "predSlShortPct": round(dyn_sl_s, 5)}
                    if dyn_tp_l is not None else {}),
