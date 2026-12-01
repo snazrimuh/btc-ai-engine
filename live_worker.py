@@ -142,9 +142,9 @@ def main() -> int:
 
     art_path = Path(args.artifacts)
     predictors = [BtcAiV2Predictor(art_path)]
-    eth_cfg = art_path / "inference_config_eth.json"
-    if eth_cfg.exists():
-        predictors.append(BtcAiV2Predictor(art_path, config_filename="inference_config_eth.json"))
+    eth_art = root / "artifacts_eth_v5"
+    if eth_art.exists() and eth_art.resolve() != art_path.resolve():
+        predictors.append(BtcAiV2Predictor(eth_art))
 
     if not args.loop:
         return run_once(predictors, dry_run=args.dry_run)
