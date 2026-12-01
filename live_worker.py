@@ -83,7 +83,7 @@ def _push_to_webhook(webhook_url: str, secret: str, payload: dict) -> dict:
     return {"ok": False, "error": last_err}
 
 
-def run_once(predictor: BtcAiV2Predictor, dry_run: bool = False) -> int:
+def _run_single_predictor(predictor: BtcAiV2Predictor, dry_run: bool = False) -> int:
     payload = predictor.run_live_inference()
     webhook_url = (
         os.environ.get("CRYPTOSPOTTER_WEBHOOK_URL", "").strip()
@@ -115,6 +115,15 @@ def run_once(predictor: BtcAiV2Predictor, dry_run: bool = False) -> int:
     return 0
 
 
+def run_once(predictors: list[BtcAiV2Predictor] | BtcAiV2Predictor, dry_run: bool = False) -> int:
+    items = predictors if isinstance(predictors, list) else [predictors]
+    rc = 0
+    for pred in items:
+        if _run_single_predictor(pred, dry_run=dry_run) != 0:
+            rc = 1
+    return rc
+
+
 def _seconds_until_next_hour(offset_sec: int = 8) -> float:
     now = datetime.now(timezone.utc)
     nxt = (now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)) + timedelta(seconds=offset_sec)
@@ -128,17 +137,22 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="BTC AI Engine v3 Live Hourly Worker")
     parser.add_argument("--dry-run", action="store_true", help="Run inference & print output without pushing webhook")
     parser.add_argument("--loop", action="store_true", help="Keep running at every closed 1H candle boundary (+8s UTC)")
-    parser.add_argument("--artifacts", default=str(root / "artifacts_v4_timedecay"), help="Path to artifacts directory")
+    parser.add_argument("--artifacts", default=str(root / "artifacts_v5_multiscale"), help="Path to artifacts directory")
     args = parser.parse_args()
 
-    predictor = BtcAiV2Predictor(args.artifacts)
+    art_path = Path(args.artifacts)
+    predictors = [BtcAiV2Predictor(art_path)]
+    eth_cfg = art_path / "inference_config_eth.json"
+    if eth_cfg.exists():
+        predictors.append(BtcAiV2Predictor(art_path, config_filename="inference_config_eth.json"))
+
     if not args.loop:
-        return run_once(predictor, dry_run=args.dry_run)
+        return run_once(predictors, dry_run=args.dry_run)
 
     print("[Worker] Mode --loop aktif. Menjalankan siklus awal lalu menunggu penutupan candle 1H UTC berikutnya...")
     while True:
         try:
-            run_once(predictor, dry_run=args.dry_run)
+            run_once(predictors, dry_run=args.dry_run)
         except Exception as exc:
             print(f"[Worker Error] {datetime.now(timezone.utc).isoformat()} - {exc}", file=sys.stderr)
         wait_s = _seconds_until_next_hour(8)

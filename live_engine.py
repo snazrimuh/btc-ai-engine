@@ -445,9 +445,13 @@ def build_features(df_in: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
 class BtcAiV2Predictor:
     """Loads artifacts_v2 or artifacts_v3_dynamic models once and evaluates live closed 1H bar."""
 
-    def __init__(self, artifact_dir: str | Path = "artifacts_v3_dynamic"):
+    def __init__(
+        self,
+        artifact_dir: str | Path = "artifacts_v3_dynamic",
+        config_filename: str = "inference_config.json",
+    ):
         self.art_dir = Path(artifact_dir)
-        self.cfg = json.loads((self.art_dir / "inference_config.json").read_text(encoding="utf-8"))
+        self.cfg = json.loads((self.art_dir / config_filename).read_text(encoding="utf-8"))
         manifest = json.loads((self.art_dir / "feature_manifest.json").read_text(encoding="utf-8"))
         self.feature_cols: list[str] = manifest["feature_cols"]
         self.seeds: list[int] = self.cfg["seeds"]
