@@ -1,0 +1,9 @@
+{
+  "start": "2025-12-31 17:00:00+00:00",
+  "cutoff": "2026-12-08 07:00:00+00:00",
+  "cost": 0.005,
+  "sizing": "50% / 33% / 25% per position, gross <= 100% of realized equity at entry",
+  "signal_source": "results_eth_v5_rr_2026/candidates.csv",
+  "funding": "historical rate and open-price proxy",
+  "exit": "CryptoSpotter TP/SL/time; SL priority"
+}

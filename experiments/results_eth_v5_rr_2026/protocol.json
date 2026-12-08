@@ -1,0 +1,9 @@
+{
+  "start": "2025-12-31 17:00:00+00:00",
+  "cutoff": "2026-12-08 07:00:00+00:00",
+  "cost": 0.0014,
+  "funding": "historical rates, candle open mark proxy",
+  "features": "batched causal full history, not rolling live warmup",
+  "exit": "CryptoSpotter TP/SL/time, SL priority",
+  "trained_at": "2026-12-01T22:01:55.261823+00:00"
+}

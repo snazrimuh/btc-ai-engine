@@ -1,0 +1,10 @@
+{
+  "start": "2026-11-27 17:00:00+00:00",
+  "cutoff": "2026-12-08 07:00:00+00:00",
+  "source": "Binance public futures and spot API",
+  "trained_at": "2026-12-01T22:01:55.261823+00:00",
+  "min_dynamic_rr": 0.35,
+  "exit": "CryptoSpotter TP/SL/time; SL first; no profit lock",
+  "cost": 0.0014,
+  "funding_charged": false
+}
