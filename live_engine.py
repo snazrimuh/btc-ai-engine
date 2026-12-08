@@ -607,7 +607,7 @@ class BtcAiV2Predictor:
                 tp_pct, sl_pct = dyn_tp_l, dyn_sl_l
 
             pred_rr = tp_pct / (sl_pct + 1e-12)
-            min_rr = float(self.cfg.get("min_dynamic_rr", 0.40))
+            min_rr = float(self.cfg.get(f"min_dynamic_rr_{decision.lower()}", self.cfg.get("min_dynamic_rr", 0.40)))
             if decision in ("LONG", "SHORT") and pred_rr < min_rr:
                 decision = "NO_SIGNAL"
                 reason = "FILTERED_LOW_DYNAMIC_RR"

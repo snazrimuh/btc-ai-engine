@@ -67,6 +67,8 @@
     0.065
   ],
   "min_dynamic_rr": 0.35,
+  "min_dynamic_rr_long": 0.40,
+  "min_dynamic_rr_short": 0.35,
   "be_trigger_tp_frac": 0.8,
   "be_lock_tp_frac": 0.2,
   "td_trigger_bars": 15,
